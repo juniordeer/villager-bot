@@ -9,6 +9,10 @@
 
 > Ein absichtlich winziger Python-Bot für genau eine Station: 10 Sekunden auf der Pressure Plate warten, Sticks vom Dispenser einsammeln, vier Fletcher abarbeiten, Smaragde in die Emerald-Kiste legen, zurücklaufen, wiederholen.
 
+<p align="center">
+  <img src="station.jpg" alt="Minecraft-Station: Pressure Plate mit Dispenser links, vier Fletcher in Glas-Zellen, Emerald-Kiste rechts" width="100%">
+</p>
+
 ---
 
 ## 🧱 Die Station
