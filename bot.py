@@ -36,7 +36,7 @@ GUI_WAIT = 0.35
 CLICK_WAIT = 0.20
 SLOT_WAIT = 0.06
 STEP_HOLD = 0.05
-SETTLE = 0.12
+SETTLE = 0.36
 ADVANCE_HOLD = 0.22
 CHEST_ADVANCE_HOLD = 0.65
 MAX_SCAN_TRIES = 80
@@ -44,6 +44,8 @@ POLL_SECONDS = 120
 DEFAULT_FLETCHERS = 4
 MIN_CHANGED_FRACTION = 0.15
 PIXEL_DELTA = 25
+RESERVED_INV_SLOTS = 2
+CONFIG_VERSION = 2
 
 pyautogui.PAUSE = 0.02
 pyautogui.FAILSAFE = True
@@ -77,6 +79,33 @@ def focus(win) -> None:
     except Exception:
         pass
     time.sleep(0.35)
+
+
+def foreground_hwnd():
+    if sys.platform != "win32":
+        return None
+    fn = ctypes.windll.user32.GetForegroundWindow
+    fn.restype = ctypes.c_void_p
+    return fn()
+
+
+def ensure_focus(win) -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        if foreground_hwnd() == int(win._hWnd):
+            return
+        focus(win)
+        if foreground_hwnd() != int(win._hWnd):
+            raise SystemExit("Minecraft-Fenster ist nicht im Vordergrund. Fenster anklicken und Skript neu starten.")
+    except AttributeError:
+        pass
+
+
+def check_failsafe() -> None:
+    p = pyautogui.position()
+    if p.x <= 1 and p.y <= 1:
+        raise pyautogui.FailSafeException
 
 
 def grab(win) -> np.ndarray:
@@ -119,14 +148,21 @@ def calibrate() -> None:
     trade_row = capture_point(win, "Maus auf die Stick-Trade-Zeile legen (nicht auf den Output).")
     output = capture_point(win, "Maus auf den Smaragd-Output-Slot legen.")
     input("Schließe das Handelsfenster und öffne eine der beiden Doppelkisten. Dann Enter. > ")
-    chest0 = capture_point(win, "Maus auf den obersten linken Slot der Kiste legen (nicht ins Spieler-Inventar).")
-    chest1 = capture_point(win, "Maus auf den Slot direkt rechts daneben legen.")
-    step = chest1[0] - chest0[0]
-    if not (8 <= step <= 100) or abs(chest1[1] - chest0[1]) > 10:
-        raise SystemExit("Kisten-Slots nicht erkannt. Beide Punkte mittig auf zwei nebeneinanderliegende Slots legen.")
+    chest0 = capture_point(win, "Maus mittig auf den obersten linken Slot der Kiste legen (nicht ins Spieler-Inventar).")
+    chest1 = capture_point(win, "Maus mittig auf den obersten rechten Slot derselben Kisten-Reihe legen.")
+    raw = chest1[0] - chest0[0]
+    scale = max(1, int(round(raw / 144.0)))  # 8 Slots Abstand = 8 * 18 GUI-Pixel * GUI-Scale
+    if abs(raw - 144 * scale) > max(12, 8 * scale) or abs(chest1[1] - chest0[1]) > max(10, 3 * scale):
+        raise SystemExit("Kisten-Slots nicht erkannt. Obersten linken und obersten rechten Slot derselben Reihe mittig treffen.")
     n = input("Anzahl der Fletcher in der Reihe [4]: ").strip()
-    fletchers = int(n) if n else DEFAULT_FLETCHERS
+    try:
+        fletchers = int(n) if n else DEFAULT_FLETCHERS
+    except ValueError:
+        raise SystemExit("Anzahl muss eine Zahl sein.")
+    if fletchers < 1:
+        raise SystemExit("Anzahl muss mindestens 1 sein.")
     cfg = {
+        "version": CONFIG_VERSION,
         "win_w": int(win.width),
         "win_h": int(win.height),
         "trade_row": trade_row,
@@ -145,18 +181,25 @@ def load_config():
         calibrate()
         return None
     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    required = ("win_w", "win_h", "trade_row", "output", "chest_slot0", "chest_slot1", "fletchers")
-    if any(k not in cfg for k in required):
+    required = ("version", "win_w", "win_h", "trade_row", "output", "chest_slot0", "chest_slot1", "fletchers")
+    if cfg.get("version") != CONFIG_VERSION or any(k not in cfg for k in required):
         raise SystemExit("bot_config.json ist von der alten Version. Datei löschen und mit --calibrate neu kalibrieren.")
     win = find_window(cfg["win_w"], cfg["win_h"])
     for key in ("trade_row", "output", "chest_slot0", "chest_slot1"):
         x, y = cfg[key]
         if not (0 <= x < cfg["win_w"] and 0 <= y < cfg["win_h"]):
             raise SystemExit(f"{key} liegt außerhalb des Fensters. bot_config.json löschen und neu kalibrieren.")
+    raw = cfg["chest_slot1"][0] - cfg["chest_slot0"][0]
+    scale = max(1, int(round(raw / 144.0)))
+    if abs(raw - 144 * scale) > max(12, 8 * scale) or abs(cfg["chest_slot1"][1] - cfg["chest_slot0"][1]) > max(10, 3 * scale):
+        raise SystemExit("Kisten-Slots in bot_config.json sind ungültig. Datei löschen und neu kalibrieren.")
+    if int(cfg["fletchers"]) < 1:
+        raise SystemExit("Anzahl der Fletcher muss mindestens 1 sein.")
     return cfg, win
 
 
 def tap_direction(key: str, hold: float) -> None:
+    check_failsafe()
     pydirectinput.keyDown(key)
     try:
         time.sleep(hold)
@@ -181,8 +224,9 @@ def close_gui() -> None:
 
 def chest_geometry(cfg):
     x0, y0 = cfg["chest_slot0"]
-    step = cfg["chest_slot1"][0] - x0
-    return x0, y0, step, step / 18.0
+    raw = cfg["chest_slot1"][0] - x0
+    scale = max(1, int(round(raw / 144.0)))
+    return x0, y0, 18 * scale, float(scale)
 
 
 def chest_slots(cfg):
@@ -201,16 +245,32 @@ def player_slots(cfg):
         yield x0 + col * step, y0 + 179 * scale
 
 
-def slot_has_emerald(pic: np.ndarray, cx: float, cy: float, scale: float) -> bool:
+def slot_colors(pic: np.ndarray, cx: float, cy: float, scale: float):
     half = max(2, int(round(7 * scale)))
     x0 = max(0, int(round(cx)) - half)
     y0 = max(0, int(round(cy)) - half)
     crop = pic[y0:y0 + 2 * half, x0:x0 + 2 * half]
     if crop.size == 0:
+        return None
+    return crop[..., 0], crop[..., 1], crop[..., 2]
+
+
+def slot_has_emerald(pic: np.ndarray, cx: float, cy: float, scale: float) -> bool:
+    colors = slot_colors(pic, cx, cy, scale)
+    if colors is None:
         return False
-    b, g, r = crop[..., 0], crop[..., 1], crop[..., 2]
+    b, g, r = colors
     green = (g > 100) & (g - r > 35) & (g - b > 20)
     return bool(green.mean() > 0.03)
+
+
+def slot_has_stick(pic: np.ndarray, cx: float, cy: float, scale: float) -> bool:
+    colors = slot_colors(pic, cx, cy, scale)
+    if colors is None:
+        return False
+    b, g, r = colors
+    brown = (r > 75) & (r - g > 12) & (g - b > 5) & (r - b > 25)
+    return bool(brown.mean() > 0.02)
 
 
 def click_trade_cycle(cfg, win) -> None:
@@ -224,6 +284,8 @@ def click_trade_cycle(cfg, win) -> None:
 
 
 def right_click_opens_gui(win) -> bool:
+    ensure_focus(win)
+    check_failsafe()
     before = grab(win)
     pydirectinput.rightClick()
     time.sleep(GUI_WAIT)
@@ -244,9 +306,35 @@ def withdraw_sticks(cfg, win) -> None:
         shift_click(win.left + dx, win.top + dy)
 
 
-def deposit_emeralds(cfg, win) -> None:
+def park_cursor(win) -> None:
+    pyautogui.moveTo(int(win.left + win.width - 20), int(win.top + win.height - 20))
+
+
+def reserve_inventory_slots(cfg, win) -> None:
+    # Zwei Stacks zurueck in die Kiste: Smaragd-Output und zuruecklaufende Reststicks brauchen Platz.
+    park_cursor(win)
+    time.sleep(0.20)
     _, _, _, scale = chest_geometry(cfg)
     pic = grab(win)
+    stick_slots = [(dx, dy) for dx, dy in player_slots(cfg) if slot_has_stick(pic, dx, dy, scale)]
+    if len(stick_slots) <= 6:
+        return
+    for dx, dy in stick_slots[-RESERVED_INV_SLOTS:]:
+        shift_click(win.left + dx, win.top + dy, 0.10)
+
+
+def chest_contains_sticks(cfg, pic: np.ndarray) -> bool:
+    _, _, _, scale = chest_geometry(cfg)
+    return any(slot_has_stick(pic, dx, dy, scale) for dx, dy in chest_slots(cfg))
+
+
+def deposit_emeralds(cfg, win) -> None:
+    park_cursor(win)
+    time.sleep(0.15)
+    pic = grab(win)
+    if chest_contains_sticks(cfg, pic):
+        raise SystemExit("Statt der Emerald-Kiste wurde die Sticks-Kiste geoeffnet. Nichts eingelagert.")
+    _, _, _, scale = chest_geometry(cfg)
     for dx, dy in player_slots(cfg):
         if slot_has_emerald(pic, dx, dy, scale):
             shift_click(win.left + dx, win.top + dy, 0.10)
@@ -261,6 +349,7 @@ def fill_sticks(cfg, win, n: int) -> bool:
     if not open_next(win):  # Holz-Kiste
         return False
     withdraw_sticks(cfg, win)
+    reserve_inventory_slots(cfg, win)
     close_gui()
     return True
 
@@ -311,6 +400,10 @@ def selftest() -> None:
     stick_slot[10:30, 10:30, 1] = 80
     stick_slot[10:30, 10:30, 2] = 130
     assert not slot_has_emerald(stick_slot, 20, 20, 1.0)
+    assert slot_has_stick(stick_slot, 20, 20, 1.0)
+    assert not slot_has_stick(emerald_slot, 20, 20, 1.0)
+    gray = np.full((40, 40, 3), 80, dtype=np.int16)
+    assert not slot_has_stick(gray, 20, 20, 1.0)
     print("selftest ok")
 
 
