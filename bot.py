@@ -30,9 +30,9 @@ SLOT_WAIT = 0.06
 STEP_HOLD = 0.05
 SETTLE = 0.36
 ADVANCE_HOLD = 0.22
-CHEST_ADVANCE_HOLD = 0.65
 MAX_SCAN_TRIES = 80
-POLL_SECONDS = 120
+PLATE_SECONDS = 10
+RESET_SECONDS = 2.5
 
 SCT = mss.mss()
 MON = SCT.monitors[1]
@@ -74,11 +74,6 @@ def has_emerald(raw, cx, cy, scale):
     return sum(g > 100 and g - r > 35 and g - b > 20 for b, g, r in px) / len(px) > 0.03
 
 
-def has_stick(raw, cx, cy, scale):
-    px = list(slot_samples(raw, cx, cy, scale))
-    return sum(r > 75 and r - g > 12 and g - b > 5 and r - b > 25 for b, g, r in px) / len(px) > 0.02
-
-
 def geom(cfg):
     x0, y0 = cfg["c0"]
     scale = max(1, round((cfg["c1"][0] - x0) / 144))
@@ -96,11 +91,6 @@ def trade_row(cfg, row):
     ox, oy = cfg["out"]
     scale = geom(cfg)[3]
     return round(ox - 180 * scale), round(oy + (-18 + 20 * row) * scale)
-
-
-def chest_slots(cfg):
-    x0, y0, step, _ = geom(cfg)
-    return [(x0 + c * step, y0 + r * step) for r in range(6) for c in range(9)]
 
 
 def inv_slots(cfg):
@@ -149,18 +139,6 @@ def open_next():
     return False
 
 
-def withdraw_sticks(cfg):
-    for x, y in chest_slots(cfg):
-        shift(x, y)
-    park()
-    raw = grab()
-    _, _, _, scale = geom(cfg)
-    sticks = [p for p in inv_slots(cfg) if has_stick(raw, p[0], p[1], scale)]
-    if len(sticks) > 6:  # zwei Slots fuer Smaragde und zuruecklaufende Reststicks freihalten
-        for x, y in sticks[-2:]:
-            shift(x, y, 0.10)
-
-
 def deposit_emeralds(cfg):
     park()
     raw = grab()
@@ -171,11 +149,7 @@ def deposit_emeralds(cfg):
 
 
 def run_round(cfg):
-    if not open_next():  # Sticks-Kiste
-        return False
-    withdraw_sticks(cfg)
-    close()
-    tap("d", CHEST_ADVANCE_HOLD)
+    time.sleep(PLATE_SECONDS)  # auf der Pressure Plate stehen bleiben, Dispenser gibt Sticks
     for row_index in TRADE_ROWS:
         if not open_next():
             return False
@@ -206,7 +180,7 @@ def calibrate():
         "screen": [W, H],
         "out": ask_point("Handelsfenster oeffnen, Maus mittig auf den Smaragd-Output-Slot legen."),
     }
-    cfg["c0"] = ask_point("Handelsfenster schliessen, Kiste oeffnen, Maus mittig auf den obersten linken Kisten-Slot legen.")
+    cfg["c0"] = ask_point("Handelsfenster schliessen, Emerald-Kiste oeffnen, Maus mittig auf den obersten linken Kisten-Slot legen.")
     cfg["c1"] = ask_point("Maus mittig auf den obersten rechten Slot derselben Kisten-Reihe legen.")
     if not valid_geom(cfg):
         raise SystemExit("Kisten-Slots nicht erkannt. Nochmal versuchen.")
@@ -223,19 +197,15 @@ def main():
     cfg = json.loads(CFG_PATH.read_text(encoding="utf-8"))
     if cfg.get("version") != VERSION or cfg.get("screen") != [W, H] or not valid_geom(cfg):
         raise SystemExit("bot_config.json ist alt/ungueltig. Loeschen und neu kalibrieren.")
-    n = len(TRADE_ROWS)
-    reset_left = (n + 4.0) / 4.3 + 0.6
-
     input("Enter druecken, dann in den naechsten 5 Sekunden zu Minecraft (Fullscreen) wechseln. > ")
     time.sleep(5)
     log("Bot laeuft. Stoppen: Maus in die linke obere Bildschirmecke ziehen.")
     try:
         while True:
             if not run_round(cfg):
-                raise SystemExit("Kiste/Fletcher nicht gefunden. Position, Blick und Fullscreen pruefen.")
-            tap("a", reset_left)
-            log(f"Runde fertig, warte {POLL_SECONDS} s.")
-            time.sleep(POLL_SECONDS)
+                raise SystemExit("Fletcher oder Emerald-Kiste nicht gefunden. Position, Blick und Fullscreen pruefen.")
+            tap("a", RESET_SECONDS)
+            log("Runde fertig, zurueck auf der Pressure Plate.")
     except pg.FailSafeException:
         log("Not-Aus.")
     finally:
