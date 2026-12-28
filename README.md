@@ -32,13 +32,12 @@ python bot.py --calibrate
 
 Für jeden Punkt im Spiel die Maus aufs Ziel legen, mit **Alt+Tab** zurück ins Terminal und Enter drücken (Maus nicht bewegen):
 
-1. Handelsfenster öffnen, Stick-Trade wählen, Maus auf Stick-Trade-Zeile
-2. Maus auf Smaragd-Output-Slot
-3. Handelsfenster schließen, Kiste öffnen, Maus mittig auf obersten linken Kisten-Slot
-4. Maus mittig auf obersten rechten Slot derselben Kisten-Reihe
-5. Anzahl Fletcher eingeben (Standard 4)
+1. Bei einem Fletcher das Handelsfenster öffnen und die Maus **mittig auf den Smaragd-Output-Slot** legen, Alt+Tab zurück, Enter.
+2. Kiste öffnen, Maus mittig auf den obersten linken Kisten-Slot legen, Alt+Tab zurück, Enter.
+3. Maus mittig auf den obersten rechten Slot derselben Kisten-Reihe legen, Alt+Tab zurück, Enter.
+4. Anzahl Fletcher eingeben (Standard 4).
 
-Alte `bot_config.json` vorher löschen.
+Die Stick-Trade-Zeile wird nicht mehr kalibriert: Der Bot sucht sie bei jedem Fletcher selbst anhand der Sticks- und Smaragd-Icons in den ersten zwei Handelszeilen. Alte `bot_config.json` vorher löschen (Format Version 4).
 
 ## Start
 
@@ -51,7 +50,7 @@ Enter drücken und innerhalb von 5 Sekunden zu Minecraft wechseln.
 **Ablauf pro Runde**
 
 1. Start links → Sticks-Kiste öffnen, Sticks einsammeln (Inventar füllen, zwei Sticks-Stacks bleiben als Puffer in der Kiste)
-2. Fletcher 1–4 nacheinander: Handel öffnen, 12-mal Trade-Zeile + Shift-Klick auf Output, schließen
+2. Fletcher 1–4 nacheinander: Handel öffnen, Stick-Zeile automatisch in den ersten zwei Zeilen finden, 12-mal Trade-Zeile + Shift-Klick auf Output, schließen
 3. Emerald-Kiste rechts öffnen, Smaragde per Shift-Klick einlagern
 4. Mit A zurück nach links fahren
 5. 120 Sekunden warten, dann wiederholen

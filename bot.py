@@ -20,7 +20,7 @@ pg.FAILSAFE = True
 
 HERE = Path(__file__).resolve().parent
 CFG_PATH = HERE / "bot_config.json"
-VERSION = 3
+VERSION = 4
 
 GUI_WAIT = 0.35
 CLICK_WAIT = 0.20
@@ -88,6 +88,18 @@ def valid_geom(cfg):
     raw = cfg["c1"][0] - x0
     scale = max(1, round(raw / 144))
     return abs(raw - 144 * scale) <= max(12, 8 * scale) and abs(cfg["c1"][1] - y0) <= max(10, 3 * scale)
+
+
+def find_stick_trade(cfg, raw):
+    ox, oy = cfg["out"]
+    scale = geom(cfg)[3]
+    for row in range(2):  # Novize-Trades stehen in den ersten zwei Zeilen
+        icon_y = round(oy + (-19 + 20 * row) * scale)
+        stick = has_stick(raw, round(ox - 211 * scale), icon_y, scale)
+        emerald = has_emerald(raw, round(ox - 148 * scale), icon_y, scale)
+        if stick and emerald:
+            return round(ox - 180 * scale), round(oy + (-18 + 20 * row) * scale)
+    return None
 
 
 def chest_slots(cfg):
@@ -171,8 +183,12 @@ def run_round(cfg, n):
     for _ in range(n):
         if not open_next():
             return False
+        time.sleep(0.15)
+        row = find_stick_trade(cfg, grab())
+        if row is None:
+            raise SystemExit("Stick-Trade nicht in den ersten zwei Zeilen gefunden.")
         for _ in range(12):
-            pg.click(*cfg["trade"])
+            pg.click(*row)
             time.sleep(CLICK_WAIT)
             shift(*cfg["out"], CLICK_WAIT)
         close()
@@ -196,8 +212,7 @@ def calibrate():
         "version": VERSION,
         "screen": [W, H],
         "fletchers": int(input("Anzahl Fletcher [4]: ").strip() or 4),
-        "trade": ask_point("Handelsfenster oeffnen, Stick-Trade waehlen, Maus auf die Trade-Zeile legen."),
-        "out": ask_point("Maus auf den Smaragd-Output-Slot legen."),
+        "out": ask_point("Handelsfenster oeffnen, Maus mittig auf den Smaragd-Output-Slot legen."),
     }
     cfg["c0"] = ask_point("Handelsfenster schliessen, Kiste oeffnen, Maus mittig auf den obersten linken Kisten-Slot legen.")
     cfg["c1"] = ask_point("Maus mittig auf den obersten rechten Slot derselben Kisten-Reihe legen.")
