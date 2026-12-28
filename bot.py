@@ -20,7 +20,9 @@ pg.FAILSAFE = True
 
 HERE = Path(__file__).resolve().parent
 CFG_PATH = HERE / "bot_config.json"
-VERSION = 4
+VERSION = 5
+# Reihenfolge der Villager von links nach rechts; 0 = erster Trade-Slot, 1 = zweiter Trade-Slot.
+TRADE_ROWS = (0, 0, 1, 0)
 
 GUI_WAIT = 0.35
 CLICK_WAIT = 0.20
@@ -90,16 +92,10 @@ def valid_geom(cfg):
     return abs(raw - 144 * scale) <= max(12, 8 * scale) and abs(cfg["c1"][1] - y0) <= max(10, 3 * scale)
 
 
-def find_stick_trade(cfg, raw):
+def trade_row(cfg, row):
     ox, oy = cfg["out"]
     scale = geom(cfg)[3]
-    for row in range(2):  # Novize-Trades stehen in den ersten zwei Zeilen
-        icon_y = round(oy + (-19 + 20 * row) * scale)
-        stick = has_stick(raw, round(ox - 211 * scale), icon_y, scale)
-        emerald = has_emerald(raw, round(ox - 148 * scale), icon_y, scale)
-        if stick and emerald:
-            return round(ox - 180 * scale), round(oy + (-18 + 20 * row) * scale)
-    return None
+    return round(ox - 180 * scale), round(oy + (-18 + 20 * row) * scale)
 
 
 def chest_slots(cfg):
@@ -174,19 +170,16 @@ def deposit_emeralds(cfg):
             shift(x, y, 0.10)
 
 
-def run_round(cfg, n):
+def run_round(cfg):
     if not open_next():  # Sticks-Kiste
         return False
     withdraw_sticks(cfg)
     close()
     tap("d", CHEST_ADVANCE_HOLD)
-    for _ in range(n):
+    for row_index in TRADE_ROWS:
         if not open_next():
             return False
-        time.sleep(0.15)
-        row = find_stick_trade(cfg, grab())
-        if row is None:
-            raise SystemExit("Stick-Trade nicht in den ersten zwei Zeilen gefunden.")
+        row = trade_row(cfg, row_index)
         for _ in range(12):
             pg.click(*row)
             time.sleep(CLICK_WAIT)
@@ -211,7 +204,6 @@ def calibrate():
     cfg = {
         "version": VERSION,
         "screen": [W, H],
-        "fletchers": int(input("Anzahl Fletcher [4]: ").strip() or 4),
         "out": ask_point("Handelsfenster oeffnen, Maus mittig auf den Smaragd-Output-Slot legen."),
     }
     cfg["c0"] = ask_point("Handelsfenster schliessen, Kiste oeffnen, Maus mittig auf den obersten linken Kisten-Slot legen.")
@@ -231,7 +223,7 @@ def main():
     cfg = json.loads(CFG_PATH.read_text(encoding="utf-8"))
     if cfg.get("version") != VERSION or cfg.get("screen") != [W, H] or not valid_geom(cfg):
         raise SystemExit("bot_config.json ist alt/ungueltig. Loeschen und neu kalibrieren.")
-    n = int(cfg["fletchers"])
+    n = len(TRADE_ROWS)
     reset_left = (n + 4.0) / 4.3 + 0.6
 
     input("Enter druecken, dann in den naechsten 5 Sekunden zu Minecraft (Fullscreen) wechseln. > ")
@@ -239,7 +231,7 @@ def main():
     log("Bot laeuft. Stoppen: Maus in die linke obere Bildschirmecke ziehen.")
     try:
         while True:
-            if not run_round(cfg, n):
+            if not run_round(cfg):
                 raise SystemExit("Kiste/Fletcher nicht gefunden. Position, Blick und Fullscreen pruefen.")
             tap("a", reset_left)
             log(f"Runde fertig, warte {POLL_SECONDS} s.")
