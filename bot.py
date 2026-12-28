@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 CFG_PATH = HERE / "bot_config.json"
 VERSION = 5
 # Reihenfolge der Villager von links nach rechts; 0 = erster Trade-Slot, 1 = zweiter Trade-Slot.
-TRADE_ROWS = (0, 1, 0, 1)
+TRADE_ROWS = (1, 0, 1, 0)
 
 GUI_WAIT = 0.35
 CLICK_WAIT = 0.20

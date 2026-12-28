@@ -18,12 +18,12 @@ Die Reihenfolge ist fest verdrahtet und sieht immer so aus:
 | Position | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Element** | 🧰 Sticks-Kiste | 🧑‍🌾 Fletcher 1 | 🧑‍🌾 Fletcher 2 | 🧑‍🌾 Fletcher 3 | 🧑‍🌾 Fletcher 4 | 💎 Emerald-Kiste |
-| **Stick-Trade** | – | Zeile 1 | **Zeile 2** | Zeile 1 | **Zeile 2** | – |
+| **Stick-Trade** | – | **Zeile 2** | Zeile 1 | **Zeile 2** | Zeile 1 | – |
 
 ```text
 ┌──────────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌───────────────┐
 │  🧰 Sticks   │  │ 🧑‍🌾 #1   │  │ 🧑‍🌾 #2   │  │ 🧑‍🌾 #3   │  │ 🧑‍🌾 #4   │  │  💎 Emeralds  │
-│   Doppelkiste│  │ Slot 1   │  │ Slot 2   │  │ Slot 1   │  │ Slot 2   │  │  Doppelkiste  │
+│   Doppelkiste│  │ Slot 2   │  │ Slot 1   │  │ Slot 2   │  │ Slot 1   │  │  Doppelkiste  │
 └──────────────┘  └──────────┘  └──────────┘  └──────────┘  └──────────┘  └───────────────┘
        ▲                                                                          │
        └────────────────────────────  A  ◀───  zurück  ───────────────────────────┘
@@ -32,7 +32,7 @@ Die Reihenfolge ist fest verdrahtet und sieht immer so aus:
 Im Code steht dafür genau eine Zeile:
 
 ```python
-TRADE_ROWS = (0, 1, 0, 1)   # 0 = erster Trade-Slot, 1 = zweiter Trade-Slot
+TRADE_ROWS = (1, 0, 1, 0)   # 0 = erster Trade-Slot, 1 = zweiter Trade-Slot
 ```
 
 ---
@@ -42,10 +42,10 @@ TRADE_ROWS = (0, 1, 0, 1)   # 0 = erster Trade-Slot, 1 = zweiter Trade-Slot
 ```mermaid
 flowchart LR
     S([Start links]) --> C[🧰 Sticks-Kiste<br/>Inventar füllen]
-    C --> V1[Fletcher 1<br/>Slot 1]
-    V1 --> V2[Fletcher 2<br/>Slot 2]
-    V2 --> V3[Fletcher 3<br/>Slot 1]
-    V3 --> V4[Fletcher 4<br/>Slot 2]
+    C --> V1[Fletcher 1<br/>Slot 2]
+    V1 --> V2[Fletcher 2<br/>Slot 1]
+    V2 --> V3[Fletcher 3<br/>Slot 2]
+    V3 --> V4[Fletcher 4<br/>Slot 1]
     V4 --> E[💎 Emerald-Kiste<br/>Smaragde einlagern]
     E --> L[A halten<br/>zurück nach links]
     L --> W[⏳ 120 s warten]
@@ -97,7 +97,7 @@ python bot.py --calibrate
 > [!TIP]
 > Die Maus beim Zurückwechseln nicht bewegen. `Alt+Tab` lassen, wie es ist – sonst wird die falsche Position gespeichert.
 
-Die Trade-Zeile wird **nicht** kalibriert: Sie wird aus dem Output-Slot und der GUI-Scale berechnet. Die Reihenfolge `(0, 1, 0, 1)` ist fest im Skript hinterlegt.
+Die Trade-Zeile wird **nicht** kalibriert: Sie wird aus dem Output-Slot und der GUI-Scale berechnet. Die Reihenfolge `(1, 0, 1, 0)` ist fest im Skript hinterlegt.
 
 ---
 
@@ -133,7 +133,7 @@ Alle Stellschrauben stehen oben in `bot.py`:
 
 | Konstante | Bedeutung |
 | --- | --- |
-| `TRADE_ROWS` | Stick-Trade-Zeile pro Fletcher: `(0, 1, 0, 1)` |
+| `TRADE_ROWS` | Stick-Trade-Zeile pro Fletcher: `(1, 0, 1, 0)` |
 | `POLL_SECONDS` | Wartezeit zwischen Runden (Standard: `120`) |
 | `CLICK_WAIT` | Pause zwischen GUI-Klicks |
 | `SETTLE` | Warten bis der Spieler nach A/D stillsteht |
