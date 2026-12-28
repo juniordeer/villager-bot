@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Handelt per A/D-Strafe mit einer Reihe Fletcher und nutzt Sticks aus dem Inventar."""
+"""Handelt per A/D-Strafe mit einer Reihe Fletcher: Sticks aus der Kiste holen, handeln, Smaragde einlagern."""
 from __future__ import annotations
 
 import ctypes
@@ -33,11 +33,13 @@ HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "bot_config.json"
 
 GUI_WAIT = 0.35
-CLICK_WAIT = 0.22
+CLICK_WAIT = 0.20
+SLOT_WAIT = 0.06
 STEP_HOLD = 0.05
 SETTLE = 0.12
 ADVANCE_HOLD = 0.22
-MAX_SCAN_TRIES = 60
+CHEST_ADVANCE_HOLD = 0.65
+MAX_SCAN_TRIES = 80
 POLL_SECONDS = 120
 DEFAULT_FLETCHERS = 4
 MIN_CHANGED_FRACTION = 0.15
@@ -116,6 +118,12 @@ def calibrate() -> None:
     input("Öffne jetzt bei einem Fletcher das Handelsfenster und wähle den Stick-Trade. Dann Enter. > ")
     trade_row = capture_point(win, "Maus auf die Stick-Trade-Zeile legen (nicht auf den Output).")
     output = capture_point(win, "Maus auf den Smaragd-Output-Slot legen.")
+    input("Schließe das Handelsfenster und öffne eine der beiden Doppelkisten. Dann Enter. > ")
+    chest0 = capture_point(win, "Maus auf den obersten linken Slot der Kiste legen (nicht ins Spieler-Inventar).")
+    chest1 = capture_point(win, "Maus auf den Slot direkt rechts daneben legen.")
+    step = chest1[0] - chest0[0]
+    if not (8 <= step <= 100) or abs(chest1[1] - chest0[1]) > 10:
+        raise SystemExit("Kisten-Slots nicht erkannt. Beide Punkte mittig auf zwei nebeneinanderliegende Slots legen.")
     n = input("Anzahl der Fletcher in der Reihe [4]: ").strip()
     fletchers = int(n) if n else DEFAULT_FLETCHERS
     cfg = {
@@ -123,11 +131,13 @@ def calibrate() -> None:
         "win_h": int(win.height),
         "trade_row": trade_row,
         "output": output,
+        "chest_slot0": chest0,
+        "chest_slot1": chest1,
         "fletchers": fletchers,
     }
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     print(f"\nGespeichert in {CONFIG_PATH}")
-    print("Handelsfenster mit Esc schließen, links vor die Reihe stellen, geradeaus schauen, dann Skript neu starten.")
+    print("Kiste mit Esc schließen, links vor die Reihe stellen, geradeaus schauen, dann Skript neu starten.")
 
 
 def load_config():
@@ -135,8 +145,11 @@ def load_config():
         calibrate()
         return None
     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    required = ("win_w", "win_h", "trade_row", "output", "chest_slot0", "chest_slot1", "fletchers")
+    if any(k not in cfg for k in required):
+        raise SystemExit("bot_config.json ist von der alten Version. Datei löschen und mit --calibrate neu kalibrieren.")
     win = find_window(cfg["win_w"], cfg["win_h"])
-    for key in ("trade_row", "output"):
+    for key in ("trade_row", "output", "chest_slot0", "chest_slot1"):
         x, y = cfg[key]
         if not (0 <= x < cfg["win_w"] and 0 <= y < cfg["win_h"]):
             raise SystemExit(f"{key} liegt außerhalb des Fensters. bot_config.json löschen und neu kalibrieren.")
@@ -152,23 +165,65 @@ def tap_direction(key: str, hold: float) -> None:
     time.sleep(SETTLE)
 
 
+def shift_click(x: float, y: float, wait: float = SLOT_WAIT) -> None:
+    pyautogui.keyDown("shift")
+    try:
+        pyautogui.click(int(x), int(y))
+    finally:
+        pyautogui.keyUp("shift")
+    time.sleep(wait)
+
+
+def close_gui() -> None:
+    pyautogui.press("esc")
+    time.sleep(CLICK_WAIT)
+
+
+def chest_geometry(cfg):
+    x0, y0 = cfg["chest_slot0"]
+    step = cfg["chest_slot1"][0] - x0
+    return x0, y0, step, step / 18.0
+
+
+def chest_slots(cfg):
+    x0, y0, step, _ = chest_geometry(cfg)
+    for row in range(6):
+        for col in range(9):
+            yield x0 + col * step, y0 + row * step
+
+
+def player_slots(cfg):
+    x0, y0, step, scale = chest_geometry(cfg)
+    for row in range(3):
+        for col in range(9):
+            yield x0 + col * step, y0 + (121 + row * 18) * scale
+    for col in range(9):
+        yield x0 + col * step, y0 + 179 * scale
+
+
+def slot_has_emerald(pic: np.ndarray, cx: float, cy: float, scale: float) -> bool:
+    half = max(2, int(round(7 * scale)))
+    x0 = max(0, int(round(cx)) - half)
+    y0 = max(0, int(round(cy)) - half)
+    crop = pic[y0:y0 + 2 * half, x0:x0 + 2 * half]
+    if crop.size == 0:
+        return False
+    b, g, r = crop[..., 0], crop[..., 1], crop[..., 2]
+    green = (g > 100) & (g - r > 35) & (g - b > 20)
+    return bool(green.mean() > 0.03)
+
+
 def click_trade_cycle(cfg, win) -> None:
     row = (int(win.left + cfg["trade_row"][0]), int(win.top + cfg["trade_row"][1]))
     out = (int(win.left + cfg["output"][0]), int(win.top + cfg["output"][1]))
     for _ in range(12):
         pyautogui.click(row[0], row[1])  # Trade wählen/füllt Eingangsslots aus dem Inventar
         time.sleep(CLICK_WAIT)
-        pyautogui.keyDown("shift")
-        try:
-            pyautogui.click(out[0], out[1])  # Shift-Klick auf Output = ein Trade
-        finally:
-            pyautogui.keyUp("shift")
-        time.sleep(CLICK_WAIT)
-    pyautogui.press("esc")
-    time.sleep(CLICK_WAIT)
+        shift_click(out[0], out[1], CLICK_WAIT)  # Shift-Klick auf Output = ein Trade
+    close_gui()
 
 
-def open_villager_here(win) -> bool:
+def right_click_opens_gui(win) -> bool:
     before = grab(win)
     pydirectinput.rightClick()
     time.sleep(GUI_WAIT)
@@ -176,13 +231,55 @@ def open_villager_here(win) -> bool:
     return gui_differs(before, after)
 
 
-def find_and_trade(win, cfg) -> bool:
+def open_next(win) -> bool:
     for _ in range(MAX_SCAN_TRIES):
-        if open_villager_here(win):
-            click_trade_cycle(cfg, win)
+        if right_click_opens_gui(win):
             return True
         tap_direction("d", STEP_HOLD)
     return False
+
+
+def withdraw_sticks(cfg, win) -> None:
+    for dx, dy in chest_slots(cfg):
+        shift_click(win.left + dx, win.top + dy)
+
+
+def deposit_emeralds(cfg, win) -> None:
+    _, _, _, scale = chest_geometry(cfg)
+    pic = grab(win)
+    for dx, dy in player_slots(cfg):
+        if slot_has_emerald(pic, dx, dy, scale):
+            shift_click(win.left + dx, win.top + dy, 0.10)
+
+
+def fill_sticks(cfg, win, n: int) -> bool:
+    for _ in range(n):
+        if not open_next(win):
+            return False
+        close_gui()
+        tap_direction("d", ADVANCE_HOLD)
+    if not open_next(win):  # Holz-Kiste
+        return False
+    withdraw_sticks(cfg, win)
+    close_gui()
+    return True
+
+
+def trade_and_deposit(cfg, win, n: int) -> bool:
+    for _ in range(n):
+        if not open_next(win):
+            return False
+        click_trade_cycle(cfg, win)
+        tap_direction("d", ADVANCE_HOLD)
+    if not open_next(win):  # Holz-Kiste: nur vorbeigehen
+        return False
+    close_gui()
+    tap_direction("d", CHEST_ADVANCE_HOLD)
+    if not open_next(win):  # Emerald-Kiste
+        return False
+    deposit_emeralds(cfg, win)
+    close_gui()
+    return True
 
 
 def emergency_exit() -> None:
@@ -204,6 +301,16 @@ def selftest() -> None:
     changed = base.copy()
     changed[20:70, 30:90, :] = 128
     assert gui_differs(base, changed)
+    emerald_slot = np.zeros((40, 40, 3), dtype=np.int16)
+    emerald_slot[10:30, 10:30, 0] = 60   # B
+    emerald_slot[10:30, 10:30, 1] = 200  # G
+    emerald_slot[10:30, 10:30, 2] = 80   # R
+    assert slot_has_emerald(emerald_slot, 20, 20, 1.0)
+    stick_slot = np.zeros((40, 40, 3), dtype=np.int16)
+    stick_slot[10:30, 10:30, 0] = 40
+    stick_slot[10:30, 10:30, 1] = 80
+    stick_slot[10:30, 10:30, 2] = 130
+    assert not slot_has_emerald(stick_slot, 20, 20, 1.0)
     print("selftest ok")
 
 
@@ -219,23 +326,23 @@ def main() -> None:
     if loaded is None:
         return
     cfg, win = loaded
+    n = int(cfg["fletchers"])
+    reset_left = (n + 4.0) / 4.3 + 0.6
 
     if keyboard is not None:
         keyboard.add_hotkey("ctrl+alt+q", emergency_exit)
 
     focus(win)
-    n = int(cfg["fletchers"])
-    reset_left = max(1.2, 0.35 * n)
-    log("Bot läuft. Beenden: Maus in die linke obere Ecke oder Strg+Alt+Q. Sticks müssen im Inventar sein.")
+    log("Bot läuft. Stoppen: Maus in die linke obere Ecke oder Strg+Alt+Q.")
 
     try:
         while True:
-            for i in range(n):
-                if i > 0:
-                    tap_direction("d", ADVANCE_HOLD)
-                if not find_and_trade(win, cfg):
-                    raise SystemExit("Kein Fletcher gefunden. Position, Blick oder Fenster prüfen.")
-                log(f"Fletcher {i + 1}/{n} bearbeitet")
+            if not fill_sticks(cfg, win, n):
+                raise SystemExit("Holz-Kiste nicht gefunden. Position, Blick oder Fenster prüfen.")
+            tap_direction("a", reset_left)
+            log("Sticks aufgefüllt.")
+            if not trade_and_deposit(cfg, win, n):
+                raise SystemExit("Fletcher oder Emerald-Kiste nicht gefunden. Position, Blick oder Fenster prüfen.")
             tap_direction("a", reset_left)
             log(f"Runde fertig, warte {POLL_SECONDS} s auf Restock.")
             time.sleep(POLL_SECONDS)
