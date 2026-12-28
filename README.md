@@ -2,12 +2,13 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
+![Resolution](https://img.shields.io/badge/Fullscreen-1920%C3%971080-2ECC71)
 ![Dependencies](https://img.shields.io/badge/deps-mss%20%2B%20pyautogui-2ECC71)
 ![Input](https://img.shields.io/badge/input-A%2FD%20only-orange)
 ![Trade](https://img.shields.io/badge/trade-sticks%20%E2%86%92%20emeralds-brightgreen)
 ![Size](https://img.shields.io/badge/size-tiny-blueviolet)
 
-> Ein absichtlich winziger Python-Bot für genau eine Station: 10 Sekunden auf der Pressure Plate warten, Sticks vom Dispenser einsammeln, vier Fletcher abarbeiten, Smaragde in die Emerald-Kiste legen, zurücklaufen, wiederholen.
+> Ein absichtlich winziger Python-Bot für genau eine Station bei 1080p: 10 Sekunden auf der Pressure Plate warten, Sticks vom Dispenser einsammeln, vier Fletcher abarbeiten, Smaragde in die Emerald-Kiste legen, zurücklaufen, wiederholen.
 
 <p align="center">
   <img src="station.jpg" alt="Minecraft-Station: Pressure Plate mit Dispenser links, vier Fletcher in Glas-Zellen, Emerald-Kiste rechts" width="100%">
@@ -17,7 +18,7 @@
 
 ## 🧱 Die Station
 
-Der Startpunkt links ist die **Pressure Plate**. Ein **Dispenser** wirft dort Sticks, die der Bot automatisch aufsammelt. Zwischen Start und dem ersten Fletcher darf keine Kiste stehen – die alte Sticks-Kiste muss weg oder hinter den Startpunkt.
+Der Startpunkt links ist die **Pressure Plate**. Ein **Dispenser** wirft dort Sticks, die der Bot automatisch aufsammelt. Zwischen Start und dem ersten Fletcher darf keine Kiste stehen.
 
 | Position | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -40,7 +41,7 @@ TRADE_ROWS = (1, 0, 1, 0)   # Fletcher 1–4: Slot 2, 1, 2, 1
 ```
 
 > [!IMPORTANT]
-> Damit der Bot nach dem Zurückfahren zuverlässig **auf der Pressure Plate** stehen bleibt, links direkt neben die Platte einen Block als Anschlag setzen. Der Bot hält `A` gedrückt und stoppt dort. Ohne Anschlag muss `RESET_SECONDS` in `bot.py` passend justiert werden.
+> Damit der Bot nach dem Zurückfahren zuverlässig **auf der Pressure Plate** stehen bleibt, links direkt neben die Platte einen Block als Anschlag setzen. Der Bot hält `A` gedrückt und stoppt dort. Ohne Anschlag `RESET_SECONDS` in `bot.py` passend justieren.
 
 ---
 
@@ -58,12 +59,6 @@ flowchart LR
     L --> P
 ```
 
-1. **🔘 10 Sekunden warten** – Bot bleibt auf der Pressure Plate stehen, der Dispenser wirft Sticks, die automatisch ins Inventar wandern.
-2. **🏹 Handeln** – Fletcher 1–4 nacheinander öffnen, je 12-mal die feste Stick-Zeile anklicken und den Output per Shift-Klick nehmen.
-3. **💎 Einlagern** – Emerald-Kiste öffnen und alle Smaragd-Stacks aus dem Inventar per Shift-Klick einzahlen.
-4. **⬅️ Zurück** – mit `A` zurück zur Pressure Plate fahren.
-5. **🔁 Repeat** – ab Schritt 1.
-
 ---
 
 ## ⚡ Quick Start
@@ -72,9 +67,10 @@ flowchart LR
 git clone https://github.com/juniordeer/villager-bot.git
 cd villager-bot
 pip install -r requirements.txt
-python bot.py --calibrate
 python bot.py
 ```
+
+Keine Kalibrierung, keine `bot_config.json` – alle Koordinaten werden aus den Einstellungen und dem bekannten Minecraft-GUI-Layout berechnet.
 
 **Nur zwei Libs:**
 
@@ -85,24 +81,31 @@ python bot.py
 
 ---
 
-## 🎯 Kalibrierung
+## ⚙️ Einstellungen
 
-Einmalig ausführen, alte `bot_config.json` vorher löschen:
+Alles steht oben in `bot.py` unter `EINSTELLUNGEN`:
 
-```powershell
-python bot.py --calibrate
+```python
+SCREEN_W = 1920
+SCREEN_H = 1080
+GUI_SCALE = 4              # Auto = 4 bei 1920x1080; bei manueller GUI-Scale z.B. 3 eintragen
+TRADE_ROWS = (1, 0, 1, 0)  # Fletcher 1-4 von links: Slot 2, 1, 2, 1
+PLATE_SECONDS = 10         # Stehzeit auf der Pressure Plate
+RESET_SECONDS = 2.5        # A halten zum Zurückfahren
 ```
 
-| Schritt | Aktion |
+| Einstellung | Bedeutung |
 | --- | --- |
-| 1 | Handelsfenster öffnen, Maus **mittig auf den Smaragd-Output-Slot**, `Alt+Tab`, `Enter` |
-| 2 | Handelsfenster schließen, **Emerald-Kiste** öffnen, Maus mittig auf den **obersten linken Kisten-Slot**, `Alt+Tab`, `Enter` |
-| 3 | Maus mittig auf den **obersten rechten Slot derselben Reihe**, `Alt+Tab`, `Enter` |
+| `SCREEN_W` / `SCREEN_H` | Fullscreen-Auflösung, Standard `1920` × `1080` |
+| `GUI_SCALE` | GUI-Scale aus den Video-Einstellungen. Bei `Auto` und 1080p ist das `4`. Wenn Kisten-Slots nicht passen: dort nachschauen und hier eintragen |
+| `TRADE_ROWS` | Stick-Trade-Zeile pro Fletcher: `(1, 0, 1, 0)` |
+| `PLATE_SECONDS` | Stehzeit auf der Pressure Plate |
+| `RESET_SECONDS` | Wie lange `A` zum Zurückfahren gehalten wird |
 
 > [!TIP]
-> Die Maus beim Zurückwechseln nicht bewegen. `Alt+Tab` lassen, wie es ist – sonst wird die falsche Position gespeichert.
+> Die Kisten-Slots werden aus `GUI_SCALE` berechnet. Falls sie nicht erkannt werden, stimmt fast immer `GUI_SCALE` nicht mit der Einstellung im Spiel überein.
 
-Die Trade-Zeile wird **nicht** kalibriert: Sie wird aus dem Output-Slot und der GUI-Scale berechnet. Die Reihenfolge `(1, 0, 1, 0)` ist fest im Skript hinterlegt.
+Weitere Tuning-Werte: `CLICK_WAIT`, `SLOT_WAIT`, `STEP_HOLD`, `SETTLE`, `ADVANCE_HOLD`, `GUI_WAIT`, `MAX_SCAN_TRIES`.
 
 ---
 
@@ -123,29 +126,13 @@ python bot.py
 ## 🧩 Voraussetzungen
 
 - Windows + Python 3.10+
-- Minecraft Java im **Fullscreen** auf dem Hauptmonitor
+- Minecraft Java im **Fullscreen** auf dem Hauptmonitor, 1920×1080
 - Bot steht beim Start auf der **Pressure Plate** am linken Startpunkt
 - Dispenser wirft dort Sticks, die der Bot automatisch aufsammelt
 - Emerald-Kiste ist eine **Doppelkiste** und enthält nur Smaragde
 - Bot-Inventar enthält nur Sticks und Smaragde; in der Hand Sticks oder nichts
 - Kein GUI zwischen Start und Fletcher 1
 - Fullscreen-Auflösung und GUI-Scale bleiben unverändert
-
----
-
-## ⚙️ Tuning
-
-Alle Stellschrauben stehen oben in `bot.py`:
-
-| Konstante | Bedeutung |
-| --- | --- |
-| `TRADE_ROWS` | Stick-Trade-Zeile pro Fletcher: `(1, 0, 1, 0)` |
-| `PLATE_SECONDS` | Stehzeit auf der Pressure Plate (Standard: `10`) |
-| `RESET_SECONDS` | Wie lange `A` zum Zurückfahren gehalten wird (Standard: `2.5`) |
-| `CLICK_WAIT` | Pause zwischen GUI-Klicks |
-| `SETTLE` | Warten bis der Spieler nach A/D stillsteht |
-| `STEP_HOLD` | Kleiner D-Tap beim Suchen des nächsten Ziels |
-| `MAX_SCAN_TRIES` | Maximale Scan-Versuche pro Ziel |
 
 ---
 
@@ -163,4 +150,4 @@ Alle Stellschrauben stehen oben in `bot.py`:
 
 ---
 
-<p align="center"><sub>Gebaut für genau eine Pressure Plate und vier Fletcher. Nicht mehr, nicht weniger. 🧱</sub></p>
+<p align="center"><sub>Gebaut für genau eine Pressure Plate und vier Fletcher bei 1080p. Nicht mehr, nicht weniger. 🧱</sub></p>
