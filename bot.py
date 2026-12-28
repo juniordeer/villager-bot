@@ -21,13 +21,12 @@ if sys.platform == "win32":
 import mss
 import numpy as np
 import pyautogui
-import pydirectinput
-import pygetwindow as gw
+import pywinctl as pwc
 
 try:
-    import keyboard
+    from pynput import keyboard as pynput_keyboard
 except Exception:
-    keyboard = None
+    pynput_keyboard = None
 
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "bot_config.json"
@@ -49,7 +48,6 @@ CONFIG_VERSION = 2
 
 pyautogui.PAUSE = 0.02
 pyautogui.FAILSAFE = True
-pydirectinput.PAUSE = 0.02
 
 SCT = mss.mss()
 
@@ -60,7 +58,7 @@ def log(msg: str) -> None:
 
 def find_window(width=None, height=None):
     wins = [
-        w for w in gw.getAllWindows()
+        w for w in pwc.getAllWindows()
         if w.title and "minecraft" in w.title.lower() and w.visible
         and w.width > 300 and w.height > 200
     ]
@@ -81,22 +79,12 @@ def focus(win) -> None:
     time.sleep(0.35)
 
 
-def foreground_hwnd():
-    if sys.platform != "win32":
-        return None
-    fn = ctypes.windll.user32.GetForegroundWindow
-    fn.restype = ctypes.c_void_p
-    return fn()
-
-
 def ensure_focus(win) -> None:
-    if sys.platform != "win32":
-        return
     try:
-        if foreground_hwnd() == int(win._hWnd):
+        if win.isActive:
             return
         focus(win)
-        if foreground_hwnd() != int(win._hWnd):
+        if not win.isActive:
             raise SystemExit("Minecraft-Fenster ist nicht im Vordergrund. Fenster anklicken und Skript neu starten.")
     except AttributeError:
         pass
@@ -200,11 +188,11 @@ def load_config():
 
 def tap_direction(key: str, hold: float) -> None:
     check_failsafe()
-    pydirectinput.keyDown(key)
+    pyautogui.keyDown(key)
     try:
         time.sleep(hold)
     finally:
-        pydirectinput.keyUp(key)
+        pyautogui.keyUp(key)
     time.sleep(SETTLE)
 
 
@@ -287,7 +275,7 @@ def right_click_opens_gui(win) -> bool:
     ensure_focus(win)
     check_failsafe()
     before = grab(win)
-    pydirectinput.rightClick()
+    pyautogui.rightClick()
     time.sleep(GUI_WAIT)
     after = grab(win)
     return gui_differs(before, after)
@@ -340,31 +328,19 @@ def deposit_emeralds(cfg, win) -> None:
             shift_click(win.left + dx, win.top + dy, 0.10)
 
 
-def fill_sticks(cfg, win, n: int) -> bool:
-    for _ in range(n):
-        if not open_next(win):
-            return False
-        close_gui()
-        tap_direction("d", ADVANCE_HOLD)
-    if not open_next(win):  # Holz-Kiste
+def run_round(cfg, win, n: int) -> bool:
+    if not open_next(win):  # Sticks-Kiste links
         return False
     withdraw_sticks(cfg, win)
     reserve_inventory_slots(cfg, win)
     close_gui()
-    return True
-
-
-def trade_and_deposit(cfg, win, n: int) -> bool:
+    tap_direction("d", CHEST_ADVANCE_HOLD)
     for _ in range(n):
         if not open_next(win):
             return False
         click_trade_cycle(cfg, win)
         tap_direction("d", ADVANCE_HOLD)
-    if not open_next(win):  # Holz-Kiste: nur vorbeigehen
-        return False
-    close_gui()
-    tap_direction("d", CHEST_ADVANCE_HOLD)
-    if not open_next(win):  # Emerald-Kiste
+    if not open_next(win):  # Emerald-Kiste rechts
         return False
     deposit_emeralds(cfg, win)
     close_gui()
@@ -372,15 +348,11 @@ def trade_and_deposit(cfg, win, n: int) -> bool:
 
 
 def emergency_exit() -> None:
-    for key in ("a", "d"):
+    for key in ("a", "d", "shift"):
         try:
-            pydirectinput.keyUp(key)
+            pyautogui.keyUp(key)
         except Exception:
             pass
-    try:
-        pyautogui.keyUp("shift")
-    except Exception:
-        pass
     os._exit(0)
 
 
@@ -422,31 +394,28 @@ def main() -> None:
     n = int(cfg["fletchers"])
     reset_left = (n + 4.0) / 4.3 + 0.6
 
-    if keyboard is not None:
-        keyboard.add_hotkey("ctrl+alt+q", emergency_exit)
+    if pynput_keyboard is not None:
+        try:
+            listener = pynput_keyboard.GlobalHotKeys({"<ctrl>+<alt>+q": emergency_exit})
+            listener.daemon = True
+            listener.start()
+        except Exception:
+            pass
 
     focus(win)
     log("Bot läuft. Stoppen: Maus in die linke obere Ecke oder Strg+Alt+Q.")
 
     try:
         while True:
-            if not fill_sticks(cfg, win, n):
-                raise SystemExit("Holz-Kiste nicht gefunden. Position, Blick oder Fenster prüfen.")
+            if not run_round(cfg, win, n):
+                raise SystemExit("Sticks-Kiste, Fletcher oder Emerald-Kiste nicht gefunden. Position, Blick oder Fenster prüfen.")
             tap_direction("a", reset_left)
-            log("Sticks aufgefüllt.")
-            if not trade_and_deposit(cfg, win, n):
-                raise SystemExit("Fletcher oder Emerald-Kiste nicht gefunden. Position, Blick oder Fenster prüfen.")
-            tap_direction("a", reset_left)
-            log(f"Runde fertig, warte {POLL_SECONDS} s auf Restock.")
+            log(f"Runde fertig, warte {POLL_SECONDS} s.")
             time.sleep(POLL_SECONDS)
     except pyautogui.FailSafeException:
         log("Not-Aus (Maus in der Ecke).")
     finally:
         for key in ("a", "d", "shift"):
-            try:
-                pydirectinput.keyUp(key)
-            except Exception:
-                pass
             try:
                 pyautogui.keyUp(key)
             except Exception:

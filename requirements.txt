@@ -1,6 +1,5 @@
 mss
 numpy
 pyautogui
-pydirectinput
-pygetwindow
-keyboard
+pynput
+pywinctl
