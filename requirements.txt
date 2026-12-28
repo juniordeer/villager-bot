@@ -1,5 +1,2 @@
 mss
-numpy
 pyautogui
-pynput
-pywinctl
